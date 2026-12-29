@@ -1,0 +1,24 @@
+{
+  "name": "@devnotes/plugin",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Claude Code plugin for Devnotes: session hooks, slash commands, bundled MCP server",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "pnpm --filter @devnotes/core --filter @devnotes/keychain build && tsc -p tsconfig.json --noEmit",
+    "test": "pnpm --filter @devnotes/core --filter @devnotes/keychain build && vitest run"
+  },
+  "dependencies": {
+    "@devnotes/core": "workspace:*",
+    "@devnotes/mcp": "workspace:*",
+    "@devnotes/keychain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
+}

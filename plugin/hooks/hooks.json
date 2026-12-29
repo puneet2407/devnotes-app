@@ -1,0 +1,19 @@
+{
+  "description": "Devnotes: project card at session start; summary to the journal at session end if the user turned it on",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/launch.mjs\" hook session-start", "timeout": 10 }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/launch.mjs\" hook session-end", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

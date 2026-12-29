@@ -1,0 +1,32 @@
+{
+  "name": "devnotes",
+  "version": "0.4.0",
+  "type": "module",
+  "description": "Devnotes: a local, Obsidian-style dev notebook with a dashboard and an MCP server for Claude (macOS)",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/puneet2407/devnotes-app.git" },
+  "os": ["darwin"],
+  "engines": {
+    "node": "^22.16.0 || >=24.0.0"
+  },
+  "bin": {
+    "devnotes": "dist/devnotes.js"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "pnpm --filter @devnotes/core --filter @devnotes/keychain --filter @devnotes/mcp --filter @devnotes/server build && tsc -p tsconfig.json --noEmit",
+    "test": "pnpm --filter @devnotes/core --filter @devnotes/keychain --filter @devnotes/mcp --filter @devnotes/server build && vitest run"
+  },
+  "devDependencies": {
+    "@devnotes/core": "workspace:*",
+    "@devnotes/keychain": "workspace:*",
+    "@devnotes/mcp": "workspace:*",
+    "@devnotes/server": "workspace:*",
+    "@devnotes/web": "workspace:*",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

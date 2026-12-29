@@ -1,0 +1,40 @@
+{
+  "name": "@devnotes/server",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Local HTTP API and static host for the Devnotes dashboard",
+  "main": "dist/app.js",
+  "types": "dist/app.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/app.d.ts",
+      "import": "./dist/app.js"
+    },
+    "./dashboard": {
+      "types": "./dist/dashboard.d.ts",
+      "import": "./dist/dashboard.js"
+    }
+  },
+  "bin": {
+    "devnotes-dashboard": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x dist/index.js",
+    "typecheck": "pnpm --filter @devnotes/core --filter @devnotes/keychain build && tsc -p tsconfig.json --noEmit",
+    "test": "pnpm --filter @devnotes/core --filter @devnotes/keychain build && vitest run",
+    "start": "node --disable-warning=ExperimentalWarning dist/index.js"
+  },
+  "dependencies": {
+    "@devnotes/core": "workspace:*",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.10",
+    "zod": "^4.6.7",
+    "@devnotes/keychain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

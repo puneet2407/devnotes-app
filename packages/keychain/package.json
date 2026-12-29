@@ -1,0 +1,26 @@
+{
+  "name": "@devnotes/keychain",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Credential values for Devnotes: a Swift Keychain helper with Touch ID, and a masked command runner",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "bin", "helper"],
+  "scripts": {
+    "build": "node build-helper.mjs && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

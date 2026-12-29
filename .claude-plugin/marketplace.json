@@ -1,0 +1,14 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "devnotes",
+  "description": "Devnotes, a local project notebook, for Claude Code",
+  "owner": { "name": "puneet2407" },
+  "plugins": [
+    {
+      "name": "devnotes",
+      "description": "Project card at session start, /note, /link, /todo, /journal, /recall, /devnotes, and optional session summaries (off until you turn them on)",
+      "source": "./plugin",
+      "category": "productivity"
+    }
+  ]
+}

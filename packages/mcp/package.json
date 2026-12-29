@@ -1,0 +1,39 @@
+{
+  "name": "@devnotes/mcp",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server for Devnotes",
+  "main": "dist/server.js",
+  "types": "dist/server.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    },
+    "./stdio": {
+      "types": "./dist/stdio.d.ts",
+      "import": "./dist/stdio.js"
+    }
+  },
+  "bin": {
+    "devnotes-mcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x dist/index.js",
+    "typecheck": "pnpm --filter @devnotes/core --filter @devnotes/keychain build && tsc -p tsconfig.json --noEmit",
+    "test": "pnpm --filter @devnotes/core --filter @devnotes/keychain build && vitest run",
+    "start": "node --disable-warning=ExperimentalWarning dist/index.js"
+  },
+  "dependencies": {
+    "@devnotes/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7",
+    "@devnotes/keychain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
