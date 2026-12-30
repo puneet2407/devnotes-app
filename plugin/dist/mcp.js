@@ -32136,7 +32136,7 @@ var StdioServerTransport = class {
 };
 
 // ../packages/core/dist/version.js
-var VERSION = "0.4.1";
+var VERSION = "0.4.2";
 
 // ../packages/core/dist/store.js
 var import_gray_matter = __toESM(require_gray_matter(), 1);
