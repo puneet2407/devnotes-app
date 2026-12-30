@@ -57,18 +57,23 @@ describe('Board', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ column: 'Done' }));
   });
 
-  it('adds a card to a column for the chosen project', async () => {
+  it('adds a card to a column for the chosen project, and scrolls to it', async () => {
     const calls = board();
+    const shown: string[] = [];
+    Element.prototype.scrollIntoView = function () { shown.push(this.id); }; // jsdom has none
+    const added: Task = { id: 'T9', project: 'books', title: 'Ship it', column: 'This week' };
     wrap(<Board projects={projects} />);
     const col = await screen.findByRole('region', { name: 'This week' });
     fireEvent.click(within(col).getByRole('button', { name: '+ Add card' }));
     fireEvent.change(within(col).getByLabelText('Card title'), { target: { value: 'Ship it' } });
     fireEvent.change(within(col).getByLabelText('Project'), { target: { value: 'books' } });
+    tasks.push(added);
     fireEvent.click(within(col).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toBeTruthy());
     const post = calls.find((c) => c.method === 'POST')!;
     expect(post.url).toBe('/api/projects/books/tasks');
     expect(post.body).toEqual({ title: 'Ship it', column: 'This week' });
+    await waitFor(() => expect(shown).toEqual(['task-T9']));
   });
 });
 

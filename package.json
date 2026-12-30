@@ -1,7 +1,7 @@
 {
   "name": "devnotes-workspace",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Obsidian-style dev notebook connected to Claude through MCP",
   "license": "MIT",
   "type": "module",

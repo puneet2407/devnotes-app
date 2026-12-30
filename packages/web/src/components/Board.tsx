@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { api } from '../api';
 import { dropPosition, moveLocally, sameColumn } from '../board';
 import { useFileEvents } from '../events';
@@ -17,6 +17,7 @@ export function Board({ projects, project }: { projects: ProjectSummary[]; proje
   const [dragging, setDragging] = useState<Task | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
+  const added = useRef<string | null>(null); // a new card to scroll to once it is on the board
   const toast = useToast();
   const names = new Map(projects.map((p) => [p.slug, p.name]));
 
@@ -24,6 +25,10 @@ export function Board({ projects, project }: { projects: ProjectSummary[]; proje
     try { setData(await api.board(project)); setError(''); } catch (e) { setError((e as Error).message); }
   }, [project]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const card = added.current && document.getElementById(`task-${added.current}`);
+    if (card) { added.current = null; card.scrollIntoView({ block: 'nearest' }); }
+  }, [data]);
   useFileEvents((e) => { if (/^projects\/[^/]+\/(tasks|project)\.md$/.test(e.rel)) void load(); });
 
   if (error && !data) return <div className="page"><p className="error">{error}</p></div>;
@@ -85,7 +90,7 @@ export function Board({ projects, project }: { projects: ProjectSummary[]; proje
               <ul className="cards">
                 {cards.map((t, i) => [
                   here && target.beforeId === t.id ? <li key="marker" className="drop-marker" aria-hidden="true" /> : null,
-                  <li key={t.id} className={`task-card${dragging?.id === t.id ? ' dragging' : ''}`} draggable
+                  <li key={t.id} id={`task-${t.id}`} className={`task-card${dragging?.id === t.id ? ' dragging' : ''}`} draggable
                     onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); setDragging(t); }}
                     onDragEnd={endDrag} onDragOver={(e) => onCardOver(e, column, cards, i)}>
                     <div className="task-title">{t.title}</div>
@@ -111,7 +116,7 @@ export function Board({ projects, project }: { projects: ProjectSummary[]; proje
               </ul>
               {adding !== null && sameColumn(adding, column) ? (
                 <AddCard column={column} projects={projects} project={project}
-                  onDone={(added) => { setAdding(null); if (added) void load(); }} />
+                  onDone={(task) => { setAdding(null); if (task) { added.current = task.id; void load(); } }} />
               ) : (
                 <button type="button" className="add-task" disabled={!projects.length} onClick={() => setAdding(column)}>+ Add card</button>
               )}
@@ -124,7 +129,7 @@ export function Board({ projects, project }: { projects: ProjectSummary[]; proje
 }
 
 function AddCard({ column, projects, project, onDone }: {
-  column: string; projects: ProjectSummary[]; project?: string | undefined; onDone: (added: boolean) => void;
+  column: string; projects: ProjectSummary[]; project?: string | undefined; onDone: (added?: Task) => void;
 }) {
   const choices = projects.filter((p) => p.status !== 'done' || p.slug === project);
   const [title, setTitle] = useState('');
@@ -133,11 +138,11 @@ function AddCard({ column, projects, project, onDone }: {
   const [error, setError] = useState('');
   const add = async () => {
     if (!title.trim() || !slug) return;
-    try { await api.addTask(slug, { title: title.trim(), column, ...(due ? { due } : {}) }); onDone(true); } catch (e) { setError((e as Error).message); }
+    try { onDone(await api.addTask(slug, { title: title.trim(), column, ...(due ? { due } : {}) })); } catch (e) { setError((e as Error).message); }
   };
   return (
     <form className="add-task-form" onSubmit={(e) => { e.preventDefault(); void add(); }}
-      onKeyDown={(e) => { if (e.key === 'Escape') onDone(false); }}>
+      onKeyDown={(e) => { if (e.key === 'Escape') onDone(); }}>
       <input aria-label="Card title" placeholder="What needs doing?" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
       <div className="add-task-row">
         {!project && (
@@ -149,7 +154,7 @@ function AddCard({ column, projects, project, onDone }: {
       </div>
       {error && <p className="error">{error}</p>}
       <div className="row-actions">
-        <button type="button" className="btn" onClick={() => onDone(false)}>Cancel</button>
+        <button type="button" className="btn" onClick={() => onDone()}>Cancel</button>
         <button type="submit" className="btn btn-primary" disabled={!title.trim() || !slug}>Add</button>
       </div>
     </form>
