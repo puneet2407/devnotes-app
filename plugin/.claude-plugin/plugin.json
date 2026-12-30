@@ -1,6 +1,6 @@
 {
   "name": "devnotes",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Your Devnotes project notebook in Claude Code: the project card at session start, /note, /link, /todo, /journal, /recall, /devnotes, and optional session summaries (off until you turn them on; they send a session digest to Claude Haiku on your account).",
   "author": {
     "name": "puneet2407"
