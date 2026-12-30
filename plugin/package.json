@@ -1,0 +1,5 @@
+{
+  "name": "@devnotes/plugin",
+  "private": true,
+  "type": "module"
+}

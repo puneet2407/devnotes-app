@@ -1,0 +1,11 @@
+{
+  "name": "devnotes",
+  "version": "0.4.0",
+  "description": "Your Devnotes project notebook in Claude Code: the project card at session start, /note, /link, /todo, /journal, /recall, /devnotes, and optional session summaries (off until you turn them on; they send a session digest to Claude Haiku on your account).",
+  "author": {
+    "name": "puneet2407"
+  },
+  "homepage": "https://github.com/puneet2407/devnotes-app",
+  "repository": "https://github.com/puneet2407/devnotes-app",
+  "license": "MIT"
+}
