@@ -1,4 +1,5 @@
 // devnotes: init, open, status, restart, uninstall, serve, mcp. See main.ts. Started by launch.mjs.
+import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { main, webRootFor, type Health } from './main.js';
@@ -15,6 +16,14 @@ async function health(url: string): Promise<Health | null> {
   }
 }
 
+// Asked by connecting, not by trying to listen: macOS lets us listen on 127.0.0.1 next to a program that
+// listens on every address, and the two would then get each other's visitors.
+const taken = (port: number) => new Promise<boolean>((resolve) => {
+  const s = connect({ host: '127.0.0.1', port, timeout: 1000 });
+  const done = (yes: boolean) => { s.destroy(); resolve(yes); };
+  s.once('connect', () => done(true)).once('error', () => done(false)).once('timeout', () => done(true));
+});
+
 const code = await main(process.argv.slice(2), {
   env: process.env,
   cwd: process.cwd(),
@@ -26,6 +35,7 @@ const code = await main(process.argv.slice(2), {
   webRoot: webRootFor(fileURLToPath(import.meta.url)),
   run,
   health,
+  taken,
   out: (l) => console.log(l),
   err: (l) => console.error(l),
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),

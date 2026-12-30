@@ -1,7 +1,7 @@
 // The launchd agent that keeps the dashboard up: ~/Library/LaunchAgents/dev.devnotes.plist.
 // All launchctl calls go through an injected `run`, so tests never touch launchd.
 import { mkdir, readFile, writeFile, rm, cp, rename } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 
@@ -30,14 +30,22 @@ export interface Service {
 
 export interface ServiceParams { home: string; uid: number; node: string; script: string; env: NodeJS.ProcessEnv; vars: Record<string, string> }
 
+const labelFor = (env: NodeJS.ProcessEnv) => env.DEVNOTES_SERVICE_LABEL || 'dev.devnotes';
+const plistPathFor = (home: string, env: NodeJS.ProcessEnv) =>
+  path.join(env.DEVNOTES_LAUNCH_AGENTS || path.join(home, 'Library', 'LaunchAgents'), `${labelFor(env)}.plist`);
+
+/** The port the installed service was given at `init`, so later commands needn't be told again. */
+export function installedPort(home: string, env: NodeJS.ProcessEnv): string | undefined {
+  try { return /<key>DEVNOTES_PORT<\/key>\s*<string>(\d+)<\/string>/.exec(readFileSync(plistPathFor(home, env), 'utf8'))?.[1]; } catch { return undefined; }
+}
+
 /** Where things go. DEVNOTES_SERVICE_LABEL / _LAUNCH_AGENTS / _LOG_DIR exist to test a second copy. */
 export function serviceFor({ home, uid, node, script, env, vars }: ServiceParams): Service {
-  const label = env.DEVNOTES_SERVICE_LABEL || 'dev.devnotes';
-  const agents = env.DEVNOTES_LAUNCH_AGENTS || path.join(home, 'Library', 'LaunchAgents');
+  const label = labelFor(env);
   const logs = env.DEVNOTES_LOG_DIR || path.join(home, 'Library', 'Logs', 'devnotes');
   return {
     label, node, script, env: vars, domain: `gui/${uid}`,
-    plistPath: path.join(agents, `${label}.plist`),
+    plistPath: plistPathFor(home, env),
     logPath: path.join(logs, label === 'dev.devnotes' ? 'dashboard.log' : `${label}.log`),
   };
 }
@@ -89,7 +97,7 @@ export function plist(s: Service): string {
     <dict>${env}
     </dict>
     <key>RunAtLoad</key><true/>
-    <!-- Restart after a crash; a clean exit (e.g. port already taken) stays down. -->
+    <!-- Restart after a crash; a clean exit (e.g. another copy is already running) stays down. -->
     <key>KeepAlive</key>
     <dict><key>SuccessfulExit</key><false/></dict>
     <key>ThrottleInterval</key><integer>10</integer>

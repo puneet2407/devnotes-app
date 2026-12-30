@@ -24,6 +24,8 @@ export interface Deps {
   run: svc.Run;
   /** GET <url>/api/health; null if nothing answers. */
   health(url: string): Promise<Health | null>;
+  /** Does anything accept connections on 127.0.0.1:port? */
+  taken(port: number): Promise<boolean>;
   out(line: string): void;
   err(line: string): void;
   sleep(ms: number): Promise<void>;
@@ -43,7 +45,7 @@ Usage: devnotes <command>
   mcp                  Run the MCP server on stdio (for Claude Desktop or \`claude mcp add\`)
 
 Notes live in ~/devnotes (set DEVNOTES_HOME to change); the dashboard is on
-http://127.0.0.1:7337 (DEVNOTES_PORT).`;
+http://127.0.0.1:7337. For another port, \`DEVNOTES_PORT=7400 devnotes init\`; it is remembered.`;
 
 /**
  * The built web app: `web/` next to the bundle (packages/cli/dist, an npm install, or the
@@ -72,7 +74,7 @@ export async function main(argv: string[], d: Deps): Promise<number | null> {
     d.err(`devnotes ${cmd} doesn't take "${extra}". Nothing was done; see \`devnotes help\`.`);
     return 2;
   }
-  const port = portOf(d.env);
+  const port = validPort(d.env.DEVNOTES_PORT) ?? validPort(svc.installedPort(d.home, d.env)) ?? 7337;
   const url = `http://127.0.0.1:${port}`;
   const dn = () => new Devnotes({ root: d.env.DEVNOTES_HOME || path.join(d.home, 'devnotes') });
   const service = (root: string, script = svc.appScript(svc.appDirFor(d.home, d.env))) => svc.serviceFor({
@@ -82,9 +84,9 @@ export async function main(argv: string[], d: Deps): Promise<number | null> {
 
   try {
     switch (cmd) {
-      case 'init': return await init(d, dn(), service, url, !flags.has('--no-service'));
+      case 'init': return await init(d, dn(), service, port, url, !flags.has('--no-service'));
       case 'open': return await open(d, dn(), url, args[0]);
-      case 'status': return await showStatus(d, dn(), service, url);
+      case 'status': return await showStatus(d, dn(), service, port, url);
       case 'restart': {
         const s = service(dn().root);
         const app = await svc.installedApp(s, d.run);
@@ -112,9 +114,26 @@ export async function main(argv: string[], d: Deps): Promise<number | null> {
   }
 }
 
-function portOf(env: NodeJS.ProcessEnv): number {
-  const n = Number(env.DEVNOTES_PORT || 7337);
-  return Number.isInteger(n) && n > 0 && n < 65536 ? n : 7337;
+function validPort(s: string | undefined): number | undefined {
+  const n = Number(s);
+  return Number.isInteger(n) && n > 0 && n < 65536 ? n : undefined;
+}
+
+/** Another program on our port, and the command that moves Devnotes; null if the port is free or our service (`ours`) has it. */
+async function portProblem(d: Deps, port: number, ours?: number): Promise<string | null> {
+  if (!(await d.taken(port))) return null;
+  // Finds nothing for a program of another user (or if lsof fails): then it is "another program".
+  const r = await d.run('/usr/sbin/lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpc']);
+  const pid = /^p(\d+)$/m.exec(r.stdout)?.[1];
+  if (pid && Number(pid) === ours) return null;
+  const name = /^c(.+)$/m.exec(r.stdout)?.[1];
+  return `Port ${port} is already used by ${pid && name ? `${name} (pid ${pid})` : 'another program'}. ${await movePort(d, port)}`;
+}
+
+async function movePort(d: Deps, port: number): Promise<string> {
+  let free = port === 65535 ? 7337 : port + 1;
+  for (let i = 0; i < 20 && free < 65535 && (await d.taken(free)); i++) free++;
+  return `Stop that, or put Devnotes on another port (it is remembered):\n  DEVNOTES_PORT=${free} devnotes init`;
 }
 
 async function waitForHealth(d: Deps, url: string, tries = 20): Promise<Health | null> {
@@ -126,13 +145,20 @@ async function waitForHealth(d: Deps, url: string, tries = 20): Promise<Health |
   return null;
 }
 
-async function init(d: Deps, dn: Devnotes, service: (root: string, script?: string) => svc.Service, url: string, withService: boolean): Promise<number> {
+async function init(d: Deps, dn: Devnotes, service: (root: string, script?: string) => svc.Service, port: number, url: string, withService: boolean): Promise<number> {
   const problem = nodeProblem(d.nodeVersion, await hasFts5(), d.node);
   if (problem) { d.err(problem); return 1; }
 
   // An older devnotes must not replace the app that wrote these notes.
   const readOnly = await dn.formatProblem();
   if (readOnly) { d.err(`${readOnly} Nothing was changed.`); return 1; }
+  if (withService) {
+    const running = await d.health(url);
+    const taken = running
+      ? running.root !== dn.root && `Another dashboard is already on ${url}, serving ${running.root}. ${await movePort(d, port)}`
+      : await portProblem(d, port, (await svc.status(service(dn.root), d.run)).pid);
+    if (taken) { d.err(`${taken}\nNothing was changed.`); return 1; }
+  }
   await dn.init();
   d.out(`Notes folder: ${dn.root}`);
 
@@ -143,12 +169,7 @@ async function init(d: Deps, dn: Devnotes, service: (root: string, script?: stri
   d.out(`App: ${appDir}`);
 
   if (withService) {
-    const running = await d.health(url);
     const s = service(dn.root, script);
-    if (running && running.root !== dn.root) {
-      d.err(`Another dashboard is already on ${url}, serving ${running.root}. Stop it, or set DEVNOTES_PORT.`);
-      return 1;
-    }
     await svc.install(s, d.run);
     d.out(`Service: ${s.plistPath}`);
     const up = await waitForHealth(d, url);
@@ -204,7 +225,7 @@ async function open(d: Deps, dn: Devnotes, url: string, slug?: string): Promise<
   return 0;
 }
 
-async function showStatus(d: Deps, dn: Devnotes, service: (root: string) => svc.Service, url: string): Promise<number> {
+async function showStatus(d: Deps, dn: Devnotes, service: (root: string) => svc.Service, port: number, url: string): Promise<number> {
   const s = service(dn.root);
   const [h, st, app, readOnly] = await Promise.all([d.health(url), svc.status(s, d.run), svc.installedApp(s, d.run), dn.formatProblem()]);
   const svcLine = !st.installed && !st.loaded ? 'not installed (run `devnotes init`)'
@@ -223,12 +244,21 @@ async function showStatus(d: Deps, dn: Devnotes, service: (root: string) => svc.
   d.out(`Node       ${node.problem ?? `${node.path} (ok)`}`);
   d.out(`App        ${path.dirname(s.script)}${appLine && `  ${appLine}`}`);
   d.out(`Log        ${s.logPath}`);
+  const problem = h ? null : await portProblem(d, port, st.pid);
+  if (problem) d.out(`\n${problem}`);
   return h && h.root === dn.root ? 0 : 1;
 }
 
 async function serve(d: Deps, dn: Devnotes, port: number, url: string): Promise<number | null> {
   const problem = nodeProblem(d.nodeVersion, await hasFts5(), d.node);
   if (problem) { d.err(problem); return 1; }
+  const taken = async () => {
+    const h = await d.health(url);
+    // Exit 0 so launchd does not keep retrying while another copy holds the port.
+    d.err(h ? `A dashboard is already running on ${url} (notes in ${h.root}).` : (await portProblem(d, port)) ?? `Port ${port} is already used by another program.`);
+    return h ? 0 : 1;
+  };
+  if (await d.taken(port)) return taken(); // listening can succeed all the same: see cli.ts
   try {
     const dash = await startDashboard({ dn, port, webRoot: d.webRoot });
     d.out(`Devnotes dashboard: ${dash.url}  (notes in ${dash.root})`);
@@ -241,9 +271,6 @@ async function serve(d: Deps, dn: Devnotes, port: number, url: string): Promise<
     return null;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw e;
-    const h = await d.health(url);
-    // Exit 0 so launchd does not keep retrying while another copy holds the port.
-    d.err(h ? `A dashboard is already running on ${url} (notes in ${h.root}).` : `Port ${port} is taken by something else; set DEVNOTES_PORT.`);
-    return h ? 0 : 1;
+    return taken();
   }
 }

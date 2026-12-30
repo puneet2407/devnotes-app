@@ -82,6 +82,9 @@ devnotes open                   # the dashboard, at this folder's project if it 
 login and restarts it if it crashes. It runs the Node you ran `init` with, so run `devnotes init`
 again after switching Node versions or updating Devnotes. `--no-service` skips the agent.
 
+Port 7337 in use? `init` tells you what has it. Pick another with `DEVNOTES_PORT=7400 devnotes init`; Devnotes
+remembers it, also after updates. Claude doesn't use the port, so it works either way.
+
 | Command | What it does |
 |---|---|
 | `devnotes status` | notes folder, whether the dashboard answers, the service and the Node it uses, versions that don't match |

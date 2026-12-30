@@ -1,6 +1,6 @@
 {
   "name": "devnotes",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "description": "Devnotes: a local, Obsidian-style dev notebook with a dashboard and an MCP server for Claude (macOS)",
   "license": "MIT",

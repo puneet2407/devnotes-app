@@ -33,6 +33,7 @@ function deps(env: NodeJS.ProcessEnv = {}, over: Partial<Deps> = {}): Deps {
     node: '/opt/node/bin/node', nodeVersion: process.version, script: path.join(home, 'repo/dist/devnotes.js'), webRoot: '/nowhere',
     run: fakeRun,
     health: async () => (healthRoot ? { root: healthRoot } : null),
+    taken: async () => false,
     out: (l) => out.push(l), err: (l) => err.push(l),
     sleep: async () => undefined,
     ...over,
@@ -174,7 +175,7 @@ describe('devnotes commands', () => {
     const plist = await readFile(path.join(home, 'Library/LaunchAgents/dev.devnotes.plist'), 'utf8');
     expect(plist).toContain(`<key>DEVNOTES_HOME</key><string>${notes}</string>`);
     expect(plist).toContain(`<string>${appDir()}/devnotes.js</string>`);
-    expect(calls.map((c) => c[1])).toEqual(['bootout', 'print', 'bootstrap', 'print']);
+    expect(calls.map((c) => c[1])).toEqual(['print', 'bootout', 'print', 'bootstrap', 'print']);
     expect(out.join('\n')).toContain('Dashboard: http://127.0.0.1:7337 (starts at login)');
     expect(out.join('\n')).not.toContain('-e DEVNOTES_HOME'); // default folder: nothing to pass
   });
@@ -196,8 +197,63 @@ describe('devnotes commands', () => {
   it('init refuses when another dashboard already holds the port', async () => {
     healthRoot = '/somewhere/else';
     expect(await main(['init'], deps())).toBe(1);
-    expect(err.join('\n')).toMatch(/already on http:\/\/127\.0\.0\.1:7337, serving \/somewhere\/else/);
-    expect(existsSync(path.join(home, 'Library/LaunchAgents/dev.devnotes.plist'))).toBe(false);
+    expect(err.join('\n')).toMatch(/already on http:\/\/127\.0\.0\.1:7337, serving \/somewhere\/else[\s\S]*DEVNOTES_PORT=7338 devnotes init/);
+    expect(existsSync(path.join(home, 'Library'))).toBe(false);
+  });
+
+  describe('when another program has the port', () => {
+    const lsof = (pid: number, name: string): svc.Run => async (cmd, args) =>
+      cmd.endsWith('lsof') ? { code: 0, stdout: `p${pid}\nc${name}\nf12\n`, stderr: '' } : fakeRun(cmd, args);
+    const taken = async (p: number) => p === 7337 || p === 7338;
+
+    it('init changes nothing, names it and gives a command with a free port', async () => {
+      expect(await main(['init'], deps({}, { taken, run: lsof(4242, 'vite') }))).toBe(1);
+      expect(err.join('\n')).toMatch(/Port 7337 is already used by vite \(pid 4242\)[\s\S]*DEVNOTES_PORT=7339 devnotes init\nNothing was changed/);
+      expect(existsSync(path.join(home, 'Library'))).toBe(false);
+      expect(existsSync(path.join(home, 'devnotes'))).toBe(false);
+      err = []; // not ours to see: still refuses
+      expect(await main(['init'], deps({}, { taken }))).toBe(1);
+      expect(err.join('\n')).toMatch(/used by another program/);
+    });
+
+    it('but init still repairs our own dashboard when that is what has the port and hangs', async () => {
+      printOutput = running; // pid 77
+      let pings = 0;
+      const health = async () => (++pings > 2 ? { root: path.join(home, 'devnotes') } : null);
+      expect(await main(['init'], deps({}, { taken, health, run: lsof(77, 'node') }))).toBe(0);
+    });
+
+    it('serve does not start next to it, and stays down only for another dashboard', async () => {
+      expect(await main(['serve'], deps({}, { taken, run: lsof(4242, 'vite') }))).toBe(1); // launchd tries again later
+      expect(err.join('\n')).toMatch(/used by vite \(pid 4242\)[\s\S]*DEVNOTES_PORT=7339 devnotes init/);
+      healthRoot = '/somewhere/else';
+      expect(await main(['serve'], deps({}, { taken }))).toBe(0);
+      expect(err.join('\n')).toMatch(/already running on http:\/\/127\.0\.0\.1:7337/);
+    });
+
+    it('status says so too, but not when the dashboard answers or is only slow', async () => {
+      expect(await main(['status'], deps({}, { taken, run: lsof(4242, 'vite') }))).toBe(1);
+      expect(out.join('\n')).toMatch(/not answering[\s\S]*used by vite \(pid 4242\)/);
+      out = []; printOutput = running;
+      await main(['status'], deps({}, { taken, run: lsof(77, 'node') }));
+      healthRoot = path.join(home, 'devnotes');
+      await main(['status'], deps({}, { taken, run: lsof(4242, 'vite') }));
+      expect(out.join('\n')).not.toMatch(/already used/);
+    });
+  });
+
+  it('remembers the port given to init, until another is given or the service is removed', async () => {
+    const at: string[] = [];
+    const d = (env: NodeJS.ProcessEnv = {}) => deps(env, { health: async (url) => { at.push(url); return { root: path.join(home, 'devnotes') }; } });
+    const last = async (cmd: string, env?: NodeJS.ProcessEnv) => { at.length = 0; await main([cmd], d(env)); return new Set(at.map((u) => new URL(u).port)); };
+    expect(await last('init', { DEVNOTES_PORT: '7400' })).toEqual(new Set(['7400']));
+    for (const cmd of ['status', 'open', 'restart', 'init', 'status']) expect(await last(cmd), cmd).toEqual(new Set(['7400']));
+    expect(calls).toContainEqual(['open', 'http://127.0.0.1:7400/']);
+    expect(await last('status', { DEVNOTES_PORT: '7500' })).toEqual(new Set(['7500'])); // said for this one command
+    expect(await last('init', { DEVNOTES_PORT: '7337' })).toEqual(new Set(['7337']));
+    expect(await last('init', { DEVNOTES_PORT: '7400' })).toEqual(new Set(['7400']));
+    await main(['uninstall'], d());
+    expect(await last('status')).toEqual(new Set(['7337']));
   });
 
   it('open goes to the project for this folder, or says the dashboard is down', async () => {

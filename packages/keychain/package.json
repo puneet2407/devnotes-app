@@ -1,6 +1,6 @@
 {
   "name": "@devnotes/keychain",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "description": "Credential values for Devnotes: a Swift Keychain helper with Touch ID, and a masked command runner",
